@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en" data-web="1">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Pale Pages">
+<meta name="theme-color" content="#1f1b18">
+<title>Pale Pages</title>
+<link rel="stylesheet" href="game.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+</head>
+<body>
+<div id="rotate"><div class="ph"></div>Turn your phone sideways to play</div>
+<div id="sideL"></div><div id="sideR"></div>
+<div id="frame">
+  <div id="bar">
+    <button class="gb" id="backBtn" title="Back to the extension">&#9664; Back</button>
+    <button class="gb" id="setBtn" title="Settings">&#9881;</button>
+    <button class="gb" id="idxBtn" title="The Index: permanent upgrades and codex">Index</button>
+    <div class="ttl"><span id="chap">Chapter I &middot; Page 1</span><span id="wv" class="sub">Wave 1 / 6</span></div>
+    <div class="res"><span title="Gold: spent on card upgrades between pages"><b class="coin"></b><b id="gold">0</b></span><span title="Ink drops: kept forever"><b class="drop"></b><b id="ink">0</b></span></div>
+  </div>
+  <canvas id="map" class="lay"></canvas>
+  <div id="shade" class="lay"></div>
+  <canvas id="ent" class="lay"></canvas>
+  <div id="hint"></div>
+  <div id="pendUi"><button id="pendNo" title="Cancel">&#10005;</button><button id="pendOk" title="Place it here">&#10003;</button></div>
+  <div id="bossBar"><div class="bbn">The Smear</div><div class="bbt"><i id="bossFill"></i></div></div>
+  <div id="gate" title="Start the next wave"><span id="gateTag">1/6</span></div>
+  <div id="tpop">
+    <div id="tpInfo" class="tpi"></div>
+    <div class="tph">Target</div>
+    <div id="tpBtns"></div>
+  </div>
+  <div id="turnWrap"><div id="turnEl"><canvas id="turnC"></canvas><div id="turnSh"></div></div></div>
+  <div id="drawer">
+    <div id="tab" title="Your hand"><span id="chev">&#8250;</span><span id="badge">0</span></div>
+    <div class="dh">Your hand</div>
+    <button class="ub" id="redrawBtn" style="display:none;margin-bottom:8px">Redraw hand</button>
+    <div id="cards"></div>
+  </div>
+  <div id="shop" class="ov">
+    <div class="book">
+      <div class="pg lp"><div class="bt">Your deck</div><div id="deck"></div></div>
+      <div class="pg rp">
+        <div class="bt">Between pages</div>
+        <div class="shopgold">Gold to spend: <b id="sgold">0</b></div>
+        <p class="note">Upgrades belong to each card copy and last the whole run. Unspent gold carries over.</p>
+        <div id="addrm"></div>
+        <button class="ub" id="shopIdxBtn" style="margin-top:16px">View the Index (upgrades are bought between chapters)</button>
+        <button class="big" id="turnBtn">Turn the page &#9656;</button>
+      </div>
+    </div>
+  </div>
+  <div id="settings" class="ov">
+    <div class="book set">
+      <div class="pg">
+        <div class="bt">Settings</div>
+        <div class="sh">Progress</div>
+        <div class="runonly">
+          <button class="sb" id="restartBtn" data-label="Restart this chapter">Restart this chapter</button>
+          <button class="sb" id="chapBtn" data-label="Leave this chapter">Leave this chapter</button>
+          <p class="note">Restart begins this chapter again from Page 1. Leave returns to the Index. Ink drops are kept either way.</p>
+        </div>
+        <button class="sb danger" id="wipeBtn" data-label="Erase all progress">Erase all progress</button>
+        <p class="note">Starts over completely, including ink drops. Both resets need a second tap to confirm.</p>
+        <div class="sh">Testing</div>
+        <span class="runonly"><button class="sb" id="goldBtn">+100 gold</button>
+        <button class="sb" id="skipBtn">Skip to end of page</button>
+        <button class="sb" id="winBtn">Win this chapter</button></span>
+        <button class="sb" id="allBtn">Every enemy type from page 1: off</button>
+        <button class="big" id="closeSet">Close</button>
+      </div>
+    </div>
+  </div>
+  <div id="result" class="ov">
+    <div class="book">
+      <div class="pg lp">
+        <div class="bt" id="rsTitle">Chapter cleared</div>
+        <div class="note" id="rsSub"></div>
+        <div id="rsRew"></div>
+        <div id="rsSum"></div>
+      </div>
+      <div class="pg rp rsr">
+        <div class="sh">Enemies purified</div>
+        <div id="rsKills"></div>
+        <div class="sh">Damage by tower</div>
+        <div id="rsDmg"></div>
+        <div class="rsbtns">
+          <button class="big" id="rsNext">Close the chapter &#9656;</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="riffle"></div>
+  <div id="index" class="ov">
+    <div class="book ixb">
+      <div class="pg lp ixl">
+        <div class="bt">Index</div>
+        <div class="ixdrops"><b class="drop"></b> <b id="ixInk">0</b> ink drops</div>
+        <div id="ixToc"></div>
+        <div id="ixHub" class="ixhub"><button class="ub" id="ixBack">&#9664; Back</button><button class="ub" id="ixSetBtn">&#9881; Settings</button></div>
+        <div class="ixfoot" id="ixFoot"></div>
+      </div>
+      <div class="pg ixr"><div id="ixTabs"></div><div id="ixBody"></div></div>
+      <button id="ixClose" aria-label="Close the Index">&#10005;</button>
+      <div id="ixTreeWrap">
+        <canvas id="ixTree"></canvas>
+        <div class="ixtbar"><button class="ub" id="ixTreeBack">&#9664; Index</button><span class="ixtt">Upgrades</span><span class="ixtink"><b class="drop"></b> <b id="ixTreeInk">0</b></span></div>
+        <div class="ixzoom"><button class="ub" id="ixZout">&minus;</button><button class="ub" id="ixZfit">Fit</button><button class="ub" id="ixZin">+</button></div>
+        <div id="ixTreeNote">Reading only: upgrades are bought between chapters.</div>
+        <div id="ixCard"></div>
+      </div>
+    </div>
+  </div>
+  <canvas id="flood"></canvas>
+  <div id="cover">
+    <div id="coverBook">
+      <div class="cvin">
+        <div class="cvt">Pale Pages</div>
+        <div class="cvs">a book to be purified</div>
+        <canvas id="coverArt"></canvas>
+        <button class="cvbtn" id="openBookBtn">Open the book</button>
+        <div id="cvNote"><span id="cvNoteTxt"></span> <button id="cvStats">See the stats</button></div>
+      </div>
+      <button class="cvback" id="coverBack">&#9664; Back</button>
+    </div>
+  </div>
+</div>
+<script src="game.js"></script>
+<script src="sw-register.js"></script>
+</body>
+</html>
