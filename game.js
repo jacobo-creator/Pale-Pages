@@ -2322,7 +2322,8 @@ function renderCards() {
     const card = cardOf(id), d = document.createElement('div');
     d.className = 'card' + (canPlay() ? '' : ' off');
     const type = card.fam === 'mod' ? 'Modifier · one use per page' : card.fam === 'trap' ? 'Trap · goes on the path' : `Tower · level ${card.lvl}`;
-    d.innerHTML = `<canvas></canvas><div><div class="ct">${type}</div><div class="cn">${cardName(card)}</div><div class="cd">${cardDesc(card)}</div></div>`;
+    const short = card.fam === 'mod' ? 'Modifier' : card.fam === 'trap' ? 'On the path' : `Level ${card.lvl}`;   // the phone's narrow hand panel
+    d.innerHTML = `<canvas></canvas><div class="cbody"><div class="ct">${type}</div><div class="cn">${cardName(card)}</div><div class="cs">${short}</div><div class="cd">${cardDesc(card)}</div></div>`;
     art(d.querySelector('canvas'), card);
     d.onclick = () => { if (d._dragged) { d._dragged = false; return; } if (!canPlay()) return; sel = i; clearPend(); toggleDrawer(false); hint(selHint()); renderCards(); };
     if (sel === i) d.classList.add('chosen');
@@ -2958,6 +2959,7 @@ function bind() {
       const want = !menu && side >= 90 ? 'play' : 'fit';
       if (want === 'play') {
         html.style.setProperty('--sp', sp); html.style.setProperty('--side', side + 'px');
+        html.dataset.narrow = side < 150 ? '1' : '';   // a thin hand panel stacks each card's picture over its name
       } else {
         // menus on a wide screen: scale to the full height and widen the book to use the whole width (up to 1200)
         const k = Math.min(innerWidth / 800, innerHeight / 600), fw = Math.round(Math.max(800, Math.min(1400, innerWidth / k - 8)));
@@ -2999,6 +3001,6 @@ async function boot() {
   } else { R = null; openCover(); }
   requestAnimationFrame(frame);
 }
-window.__td = { treeLayout, get tcam() { return tcam; }, drawSplat, drawSmear, drawTwin, drawBurrower, drawBleed, get BLEEDS() { return BLEEDS; }, SPECIALS, upgrades, openShop, get T() { return T; }, tick: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) { T += dt; update(dt); } }, get PATCHES() { return PATCHES; }, get STITCHES() { return STITCHES; }, stitchPulse, reqMet, get TL() { return TL; }, get TN() { return TN; }, tierValue, nodeCost, migrateIndex, tcam, treeFit, placeCheck, modsAt, setEyes: v => { smearEyeStyle = v; }, SMEAR_LOOKS, damage, mk: makeEnemy, get TRAIL() { return TRAIL; }, isBossWave, startWave, get S() { return S; }, openHub, openCover, playChapter, shutChapter, openBook, afterResult, leaveRun, inRun, showResult, chapterDone, maxChapter, winChapter, baseHp, depth, get FX() { return FX; }, stats, fire, unlocked, STAGE_UNLOCK, INDEX, valueAt, openIndex, genMap, get R() { return R; }, lose, get E() { return E; }, get PROJ() { return PROJ; }, pickTarget, towerStats, makeEnemy, drawTowerKey, MOD_ICON, drawSeep, drawLeech, drawMass, drawKnight, drawScrawl, drawOoze, drawCannon, drawTurret, ET, inkWells, startWave, turnPage, newRun, endWave, get map() { return map; } };
+window.__td = { renderCards, treeLayout, get tcam() { return tcam; }, drawSplat, drawSmear, drawTwin, drawBurrower, drawBleed, get BLEEDS() { return BLEEDS; }, SPECIALS, upgrades, openShop, get T() { return T; }, tick: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) { T += dt; update(dt); } }, get PATCHES() { return PATCHES; }, get STITCHES() { return STITCHES; }, stitchPulse, reqMet, get TL() { return TL; }, get TN() { return TN; }, tierValue, nodeCost, migrateIndex, tcam, treeFit, placeCheck, modsAt, setEyes: v => { smearEyeStyle = v; }, SMEAR_LOOKS, damage, mk: makeEnemy, get TRAIL() { return TRAIL; }, isBossWave, startWave, get S() { return S; }, openHub, openCover, playChapter, shutChapter, openBook, afterResult, leaveRun, inRun, showResult, chapterDone, maxChapter, winChapter, baseHp, depth, get FX() { return FX; }, stats, fire, unlocked, STAGE_UNLOCK, INDEX, valueAt, openIndex, genMap, get R() { return R; }, lose, get E() { return E; }, get PROJ() { return PROJ; }, pickTarget, towerStats, makeEnemy, drawTowerKey, MOD_ICON, drawSeep, drawLeech, drawMass, drawKnight, drawScrawl, drawOoze, drawCannon, drawTurret, ET, inkWells, startWave, turnPage, newRun, endWave, get map() { return map; } };
 boot();
 })();

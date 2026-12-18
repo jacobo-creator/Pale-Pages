@@ -239,3 +239,16 @@ html[data-mode=play] #bar .ttl,html[data-mode=play] #bar .res{width:100%}
 html[data-mode=play] #bar .ttl #chap{font-size:15px;line-height:1.2}
 html[data-mode=play] #bar .res{font-size:20px;gap:8px;margin-top:4px}
 html[data-mode=play] #sideL .dh{font-size:13px;line-height:1.25}
+
+/* phone hand panel: icon in its own column, the name beside it, never wrapping underneath */
+.card .cs{display:none}
+html[data-mode=play] .card{display:grid;grid-template-columns:34px minmax(0,1fr);gap:7px;align-items:center;padding:6px}
+html[data-mode=play] .card .cbody{min-width:0}
+html[data-mode=play] .card .ct{display:none}
+html[data-mode=play] .card .cn{font-size:14px;line-height:1.1;overflow-wrap:anywhere;hyphens:auto}
+html[data-mode=play] .card .cs{display:block;font-size:11px;color:#4a423a;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-mode=play][data-narrow="1"] .card{grid-template-columns:1fr;justify-items:center;text-align:center;gap:3px;padding:5px 3px}
+html[data-mode=play][data-narrow="1"] .card canvas{width:38px;height:38px}
+html[data-mode=play][data-narrow="1"] .card .cn{font-size:12px;overflow-wrap:normal;word-break:normal}
+html[data-mode=play][data-narrow="1"] .card .cs{font-size:10px}
+html[data-mode=play][data-narrow="1"] #sideL .dh,html[data-mode=play][data-narrow="1"] #cards>.cd{font-size:11px}
