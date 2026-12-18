@@ -252,3 +252,4 @@ html[data-mode=play][data-narrow="1"] .card canvas{width:38px;height:38px}
 html[data-mode=play][data-narrow="1"] .card .cn{font-size:12px;overflow-wrap:normal;word-break:normal}
 html[data-mode=play][data-narrow="1"] .card .cs{font-size:10px}
 html[data-mode=play][data-narrow="1"] #sideL .dh,html[data-mode=play][data-narrow="1"] #cards>.cd{font-size:11px}
+#buildTag{position:absolute;right:26px;bottom:20px;font:11px system-ui;color:#7a6f61;letter-spacing:.5px}

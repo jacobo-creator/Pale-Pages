@@ -65,6 +65,7 @@ const hasChrome = typeof chrome !== 'undefined' && chrome.storage && chrome.stor
 // The web version (index.html sets data-web) also keeps the save with the player's Claude account, so it survives
 // Safari clearing site data and follows them between devices. localStorage stays as the quick, offline copy.
 const WEB = document.documentElement.dataset.web === '1';
+const BUILD = '2026.12.18-4';   // shown on the cover, so you can tell which version a phone is running
 let cloud = null, cloudTimer = 0, cloudBusy = false, cloudPending = null;
 const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
 async function cloudInit() {
@@ -2946,6 +2947,7 @@ function bind() {
   document.addEventListener('keydown', ev => { if (ev.key === ' ' && R && R.phase === 'build' && $('index').style.display !== 'block') { ev.preventDefault(); startWave(); return; } if (ev.key === 'Escape') { clearPend(); sel = null; hint(null); closeTowerMenu(); if ($('index').style.display === 'block') closeIndex(); } });
   window.addEventListener('pagehide', () => { save.flush = true; save(); save.flush = false; });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { save.flush = true; save(); save.flush = false; } });   // iPhone: leaving the app
+  { const v = document.createElement('div'); v.id = 'buildTag'; v.textContent = 'build ' + BUILD; const cb = $('coverBook'); if (cb) cb.appendChild(v); }
   if (WEB) {   // phone and tablet: fill the screen, no double-tap zoom or long-press menu
     // While playing on a wide screen (a phone sideways), the page fills the full height and the hand and the
     // top bar move into side panels left and right of it, so nothing is letterboxed. Menus and the book's
