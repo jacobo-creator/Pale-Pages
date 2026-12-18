@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Pale Pages">
 <meta name="theme-color" content="#1f1b18">
 <title>Pale Pages</title>
-<link rel="stylesheet" href="game.css?v=2026.12.18-4">
+<link rel="stylesheet" href="game.css?v=2026.12.18-5">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -21,6 +21,7 @@
   <div id="bar">
     <button class="gb" id="backBtn" title="Back to the extension">&#9664; Back</button>
     <button class="gb" id="setBtn" title="Settings">&#9881;</button>
+    <button class="gb" id="autoBtn" title="Start each wave automatically">Auto off</button>
     <button class="gb" id="idxBtn" title="The Index: permanent upgrades and codex">Index</button>
     <div class="ttl"><span id="chap">Chapter I &middot; Page 1</span><span id="wv" class="sub">Wave 1 / 6</span></div>
     <div class="res"><span title="Gold: spent on card upgrades between pages"><b class="coin"></b><b id="gold">0</b></span><span title="Ink drops: kept forever"><b class="drop"></b><b id="ink">0</b></span></div>
@@ -31,7 +32,7 @@
   <div id="hint"></div>
   <div id="pendUi"><button id="pendNo" title="Cancel">&#10005;</button><button id="pendOk" title="Place it here">&#10003;</button></div>
   <div id="bossBar"><div class="bbn">The Smear</div><div class="bbt"><i id="bossFill"></i></div></div>
-  <div id="gate" title="Start the next wave"><span id="gateTag">1/6</span></div>
+  <div id="gate" title="Start the next wave"><span id="gateTag">1/6</span><span id="gateCount"></span></div>
   <div id="tpop">
     <div id="tpInfo" class="tpi"></div>
     <div class="tph">Target</div>
@@ -132,7 +133,7 @@
     </div>
   </div>
 </div>
-<script src="game.js?v=2026.12.18-4"></script>
+<script src="game.js?v=2026.12.18-5"></script>
 <script src="sw-register.js"></script>
 </body>
 </html>

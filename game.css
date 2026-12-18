@@ -161,7 +161,7 @@ html,body{margin:0;padding:0;width:800px;height:600px;overflow:hidden;background
 .bbt{height:10px;border:2px solid #1f1b18;border-radius:5px;background:#f4ead4;overflow:hidden}
 .bbt i{display:block;height:100%;width:100%;background:#1f1b18}
 #gate.boss::before{border-width:3px;animation-duration:1s}
-#gate.boss #gateTag::after{content:"Smear";display:block;font-size:9px;font-style:italic;letter-spacing:.06em;text-align:center;margin-top:-1px}
+#gate.boss #gateTag::after{content:attr(data-boss);display:block;font-size:9px;font-style:italic;letter-spacing:.06em;text-align:center;margin-top:-1px}
 /* ---------- upgrade tree */
 #ixTreeWrap{position:absolute;inset:0;display:none;background:#f1e6cc;border-radius:6px;overflow:hidden;z-index:2}
 #ixTree{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
@@ -253,3 +253,10 @@ html[data-mode=play][data-narrow="1"] .card .cn{font-size:12px;overflow-wrap:nor
 html[data-mode=play][data-narrow="1"] .card .cs{font-size:10px}
 html[data-mode=play][data-narrow="1"] #sideL .dh,html[data-mode=play][data-narrow="1"] #cards>.cd{font-size:11px}
 #buildTag{position:absolute;right:26px;bottom:20px;font:11px system-ui;color:#7a6f61;letter-spacing:.5px}
+
+/* auto-play: toggle in the top bar, countdown under the ink hole */
+#autoBtn.on{background:#1f1b18;color:#f4ead4}
+#gateCount{position:absolute;left:50%;top:100%;transform:translate(-50%,4px);display:none;background:#1f1b18;color:#f4ead4;font:600 12px system-ui;padding:1px 7px;border-radius:9px;white-space:nowrap;pointer-events:none}
+#gate.auto #gateCount{display:block}
+#gate.auto #gateCount::before{content:"auto in "}
+html[data-mode=play] #bar #autoBtn{width:100%}

@@ -65,7 +65,7 @@ const hasChrome = typeof chrome !== 'undefined' && chrome.storage && chrome.stor
 // The web version (index.html sets data-web) also keeps the save with the player's Claude account, so it survives
 // Safari clearing site data and follows them between devices. localStorage stays as the quick, offline copy.
 const WEB = document.documentElement.dataset.web === '1';
-const BUILD = '2026.12.18-4';   // shown on the cover, so you can tell which version a phone is running
+const BUILD = '2026.12.18-5';   // shown on the cover, so you can tell which version a phone is running
 let cloud = null, cloudTimer = 0, cloudBusy = false, cloudPending = null;
 const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
 async function cloudInit() {
@@ -1260,6 +1260,7 @@ function setMap() {
   R.mapGen = map.gen; R.mapSeed = R.seed; delete R.mapPath; TRAIL = []; TRAIL_TILES = new Set(); drawMap($('map'), map, true); placeGate(); E = []; FX = []; PROJ = []; FLAKES = []; STAINS = []; NEWE = []; queue = []; }
 function startWave() {
   if (R.phase !== 'build' || anim) return;
+  R.autoAt = 0;
   sel = null; hint(null); toggleDrawer(false);
   R.phase = 'wave'; queue = waveList(depth(), R.wave); spawnT = 0; spawnN = 0; STITCHES = []; PATCHES = []; BLEEDS = [];
   if (isBossWave()) queue.splice(Math.floor(queue.length / 2), 0, [bossType(), 3]);   // the boss arrives mid-wave with its escort
@@ -1280,6 +1281,7 @@ function endWave() {
     else if (got < wanted) msg = `Wave cleared. Hand is full (${HAND_MAX}), so you drew ${got}.`;
     else msg = `Wave cleared. You drew ${got} card${got === 1 ? '' : 's'}.`;
     hint(isBossWave() ? `${msg} ${BOSS_WARN[bossType()]}` : msg, isBossWave() ? 6000 : 2800);
+    if (S.auto) R.autoAt = T + (isBossWave() ? AUTO_BOSS : AUTO_DELAY);
   }
   ui(); save();
 }
@@ -2291,13 +2293,30 @@ function art(cv, card) {
   else if (card.fam === 'trap') drawTrap(c, 1);
   else drawTowerKey(c, card.branch, -.6, false, 0, 0, 9, 0, .4);
 }
+// Auto-play: with it on, the next wave starts by itself a few seconds after one is cleared (never the first wave of a
+// page, so there's always time to build after the shop). The countdown waits while a menu is open or a card is being placed.
+const AUTO_DELAY = 4, AUTO_BOSS = 8;
+function autoStep(dt) {
+  if (!S.auto || R.phase !== 'build' || !R.autoAt) { $('gate').classList.remove('auto'); return; }
+  const busy = ['index', 'settings', 'shop', 'result'].some(id => $(id).style.display === 'block') || pend || cardDrag || boardDrag;
+  if (busy) R.autoAt += dt;
+  const left = R.autoAt - T;
+  $('gate').classList.add('auto'); $('gateCount').textContent = Math.max(1, Math.ceil(left));
+  if (left <= 0) startWave();
+}
+function setAuto(on) {
+  S.auto = on; save();
+  if (R && R.phase === 'build' && R.wave > 1) R.autoAt = on ? T + AUTO_DELAY : 0;
+  autoLabel(); hint(on ? 'Auto-play on: each wave starts by itself a few seconds after the last one ends' : 'Auto-play off: tap the ink hole to start each wave', 2400);
+}
+function autoLabel() { const b = $('autoBtn'); if (!b) return; b.classList.toggle('on', !!S.auto); b.innerHTML = S.auto ? 'Auto &#9654;&#9654;' : 'Auto off'; b.title = S.auto ? 'Auto-play is on: tap to turn it off' : 'Start each wave automatically'; }
 // the black ink hole where enemies come out is also the start button for each wave
 function placeGate() {
   const g = $('gate'), on = !!(R && map && R.phase === 'build');
   g.style.display = on ? 'block' : 'none';
   if (!on) return;
   g.style.top = (52 + map.pts[0][1] * UNIT) + 'px'; g.style.left = (sx(map.pts[0][0]) * UNIT - 31) + 'px';
-  $('gateTag').textContent = `${Math.min(R.wave, WAVES)}/${WAVES}`; g.classList.toggle('boss', isBossWave());
+  $('gateTag').textContent = `${Math.min(R.wave, WAVES)}/${WAVES}`; g.classList.toggle('boss', isBossWave()); $('gateTag').dataset.boss = isBossWave() ? ET[bossType()].name.replace('The ', '') : '';
 }
 function ui() {
   if (!R) return;
@@ -2931,6 +2950,7 @@ function bind() {
   $('allBtn').onclick = toggleAll;
   $('tab').onclick = () => toggleDrawer();
   $('gate').onclick = ev => { ev.stopPropagation(); startWave(); };
+  $('autoBtn').onclick = () => setAuto(!S.auto); autoLabel();
   $('turnBtn').onclick = turnPage;
   const back = () => {
     save();
@@ -2981,7 +3001,7 @@ function bind() {
 let last = 0;
 function frame(now) {
   const dt = last ? Math.min(.05, (now - last) / 1000) : 0; last = now; T += dt;
-  if (R && map && !anim) update(dt);
+  if (R && map && !anim) { update(dt); autoStep(dt); }
   if (R && map) render();
   requestAnimationFrame(frame);
 }
