@@ -220,3 +220,22 @@ html[data-mode=play] #bar .res{flex-direction:column;gap:6px;margin:0;font-size:
 #dragGhost.over{opacity:.55;width:44px;height:44px}
 
 #hint.below{transform:translate(-50%,44px)}
+
+/* phone menus: the book widens to fill a wide screen instead of leaving dark bars at the sides */
+html[data-mode=fit][data-wide="1"] #frame{width:var(--fw)}
+html[data-mode=fit][data-wide="1"] #bar{width:100%}
+html[data-mode=fit][data-wide="1"] .book{left:24px;width:calc(100% - 48px)}
+html[data-mode=fit][data-wide="1"] .book.ixb{left:20px;width:calc(100% - 40px)}
+html[data-mode=fit][data-wide="1"] #coverBook{left:20px;width:calc(100% - 40px)}
+html[data-mode=fit][data-wide="1"] .book.single{left:calc(50% - 220px);width:440px}
+html[data-mode=fit][data-wide="1"] .book.set{left:calc(50% - 200px);width:400px}
+html[data-mode=fit][data-wide="1"] .book.single.chb{left:calc(50% - 250px);width:500px}
+html[data-mode=fit][data-wide="1"] .ov{background:rgba(20,16,12,.75)}
+
+/* phone play: the two buttons share a row, resources sit large and clear, the title stays short */
+html[data-mode=play] #bar{flex-direction:row;flex-wrap:wrap;align-content:flex-start}
+html[data-mode=play] #bar .gb{width:calc(50% - 4px);font-size:14px;padding:8px 2px;text-align:center;justify-content:center}
+html[data-mode=play] #bar .ttl,html[data-mode=play] #bar .res{width:100%}
+html[data-mode=play] #bar .ttl #chap{font-size:15px;line-height:1.2}
+html[data-mode=play] #bar .res{font-size:20px;gap:8px;margin-top:4px}
+html[data-mode=play] #sideL .dh{font-size:13px;line-height:1.25}

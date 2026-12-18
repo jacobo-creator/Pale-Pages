@@ -2559,8 +2559,8 @@ function openIndex(part) {
 }
 function closeIndex() { if (hubMode) return; $('index').style.display = 'none'; ui(); if (R && R.phase === 'shop') renderShop(); }
 // ============================================================ the upgrade tree (Index · Upgrades)
-// Every Index upgrade is a node on one big tree drawn across the book's spread. The Spine sits in the middle; each
-// branch heads off in its own direction. A node hangs off whatever it needs (its req), so you can see where a branch
+// Every Index upgrade is a node on one big tree drawn across the book's spread: the towers you own on a line,
+// each tower's upgrades branching off it. A node hangs off whatever it needs (its req), so you can see where a branch
 // leads before you can buy it. Drag to move around, scroll or use +/- to zoom, tap a node to see it and buy it.
 const TREE_STEP = 100, NODE_R = 20;
 let TL = null, TN = null, tcam = { x: 0, y: -60, z: .8 }, tsel = null, tdrag = null;
@@ -2597,36 +2597,67 @@ function tnState(x) {
   if (L === x.lo && x.n.req.every(reqOk) && (!x.n.tiers || tierOk(x.n))) return 'open';
   return 'locked';
 }
-// Radial layout: each node hangs off one main parent; every branch gets a wedge of the circle sized by how many
-// nodes it holds, and children share their parent's wedge, so main branches never cross. Rings are TREE_STEP apart.
-const TREE_ORDER = ['t_rng#1', 't_rate#1', 't_dmg#1', 'tr_dmg#1', 'tr_rate#1', 'hub_run'];   // clockwise from the lower left
-const TREE_WIDE = { hub_run: 5, 'tr_dmg#1': 1.15, 'tr_rate#1': 1.15 };
+// Line layout (like Infinitode): the towers you own sit left to right on one inked line, newest on the right. Each
+// tower's own upgrades branch away from the line, alternating up and down from one tower to the next so neighbours
+// can share the width. Unlocking a tower adds its tab at the right end of the line. Run perks sit at the far left.
+const COL_ORDER = ['tower', 'trap', 'rifle', 'cannon', 'inkwell', 'shotgun', 'mg', 'quill', 'deep', 'burn', 'stitch', 'mortar', 'shock'];
+const COL_NAME = { perks: 'Run perks', tower: 'Tower', trap: 'Trap' };
+const COL_X = 92, COL_Y = 84, COL_GAP = 40;   // spacing: between siblings, between depths, extra room between columns on one side
+// the column (tower tab on the line) that an upgrade belongs to
+function colOf(n) {
+  if (n.sec === 'run') return 'perks';
+  if (n.sec === 'mods') return 'trap';
+  if (n.id.startsWith('sp_')) { for (const [br, list] of Object.entries(SPECIALS)) if (list.some(x => 'sp_' + x.id === n.id)) return br; }
+  for (const r of n.req) if (r[0] === '@') return r.slice(1);
+  for (const r of n.req) { const id = r.split(':')[0]; if (IDX[id]) return colOf(IDX[id]); }
+  return n.sec === 'tower' ? 'tower' : n.sec;
+}
+// towers in the order they were unlocked (kept in the save); towers unlocked before this layout existed fall in canonical order
+function towerLine() {
+  S.towOrder = (S.towOrder || []).filter(k => COL_ORDER.includes(k) && (k === 'trap' || unlocked(k)));
+  for (const k of COL_ORDER) if (!S.towOrder.includes(k) && (k === 'trap' || unlocked(k))) S.towOrder.push(k);
+  return ['perks', ...S.towOrder];
+}
 function treeLayout() {
   buildTN();
-  const kids = { spine: [] }, parent = {};
-  TN.forEach(x => { const ps = tnParents(x); parent[x.key] = ps[0] || (x.n.sec === 'run' ? 'hub_run' : 'spine'); });
-  parent.hub_run = 'spine'; kids.spine.push('hub_run');
-  TN.forEach(x => { (kids[parent[x.key]] = kids[parent[x.key]] || []).push(x.key); });
-  const rank = k => { const i = TREE_ORDER.indexOf(k); return i < 0 ? 99 + TN.findIndex(x => x.key === k) : i; };
-  kids.spine.sort((a, b) => rank(a) - rank(b));
-  // tier chains continue straight outward: put a node's next tier in the middle of its children
-  Object.keys(kids).forEach(k => { const L = kids[k], nx = L.findIndex(c => TN.byKey[c] && TN.byKey[c].t > 1); if (nx >= 0 && L.length > 1) { const [c] = L.splice(nx, 1); L.splice(Math.floor(L.length / 2), 0, c); } });
-  const size = k => 1 + (kids[k] || []).reduce((t, c) => t + size(c), 0) * (TREE_WIDE[k] || 1);
-  const pos = {}, depth = {};
-  const place = (k, a0, a1, d) => {
-    const list = kids[k] || [], tot = list.reduce((t, c) => t + size(c), 0);
-    let a = a0;
-    for (const c of list) {
-      const span = (a1 - a0) * size(c) / tot, mid = a + span / 2, r = 60 + d * TREE_STEP;
-      pos[c] = { x: Math.cos(mid) * r, y: Math.sin(mid) * r }; depth[c] = d;
-      place(c, a, a + span, d + 1); a += span;
-    }
-  };
-  const start = Math.PI * .62;
-  place('spine', start, start + Math.PI * 2, 1);
-  const pts = TN.map(x => pos[x.key]), xs = pts.map(p => p.x), ys = pts.map(p => p.y);
-  TL = { pos, parent, hub: pos.hub_run, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+  const cols = towerLine(), pos = {}, edges = {}, colPos = {}, side = {};
+  const byCol = {}; TN.forEach(x => { (byCol[colOf(x.n)] = byCol[colOf(x.n)] || []).push(x); });
+  let lastX = 0, lastW = 0; const right = { 1: -1e9, '-1': -1e9 };
+  cols.forEach((col, i) => {
+    const all = byCol[col] || [], keys = new Set(all.map(x => x.key)), dir = i % 2 ? 1 : -1;   // -1 = up, 1 = down
+    // parent inside this column, or the tower's tab on the line
+    const par = {}, kids = { root: [] };
+    all.forEach(x => { const p = tnParents(x).find(k => keys.has(k)); par[x.key] = p || 'root'; });
+    // only what you have and the very next step show: a locked node appears once the node it hangs from is finished
+    const list = all.filter(x => tnState(x) !== 'locked' || (par[x.key] !== 'root' && tnState(TN.byKey[par[x.key]]) === 'max'));
+    list.forEach(x => { (kids[par[x.key]] = kids[par[x.key]] || []).push(x.key); });
+    // keep each tier chain straight: a node's next tier goes in the middle of its children
+    Object.keys(kids).forEach(k => { const L = kids[k], nx = L.findIndex(c => TN.byKey[c].t > 1); if (nx >= 0 && L.length > 1) { const [c] = L.splice(nx, 1); L.splice(Math.floor(L.length / 2), 0, c); } });
+    const width = k => Math.max(1, (kids[k] || []).reduce((t, c) => t + width(c), 0));
+    const w = width('root') * COL_X;
+    // a branch never reaches over a neighbouring tab, and never overlaps the last branch on its own side
+    const cx = i === 0 ? 0 : Math.max(lastX + Math.max(w, lastW) / 2 + 45, right[dir] + COL_GAP + w / 2);
+    lastX = cx; lastW = w; right[dir] = cx + w / 2; colPos[col] = { x: cx, y: 0 }; side[col] = dir;
+    const place = (k, x0, d) => {
+      let x = x0;
+      for (const c of kids[k] || []) {
+        const cw = width(c) * COL_X; pos[c] = { x: x + cw / 2, y: dir * (d * COL_Y + 24) };
+        edges[c] = [k === 'root' ? colPos[col] : pos[k]];
+        place(c, x, d + 1); x += cw;
+      }
+    };
+    place('root', cx - w / 2, 1);
+  });
+  const pts = [...Object.values(pos), ...Object.values(colPos)], xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  TL = { pos, edges, cols, colPos, side, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
 }
+const COL_ICON = {};
+function colIcon(k) {
+  if (k === 'perks') return null;
+  if (!COL_ICON[k]) { const cv = document.createElement('canvas'); art(cv, k === 'trap' ? { fam: 'trap' } : { fam: 'tower', branch: k, lvl: 1 }); COL_ICON[k] = cv; }
+  return COL_ICON[k];
+}
+function treeHome() { if (!TL) treeLayout(); const cv = $('ixTree'); tcam.z = .75; tcam.x = TL.colPos.tower.x + cv.clientWidth / 2 / tcam.z - 140; tcam.y = 0; }
 function treeFit() {
   if (!TL) treeLayout();
   const cv = $('ixTree'), w = cv.clientWidth, h = cv.clientHeight - 40, [x0, y0, x1, y1] = TL.box;
@@ -2644,32 +2675,39 @@ function drawTree() {
   const gs = 24 * tcam.z, ox = ((w / 2 - tcam.x * tcam.z) % gs + gs) % gs, oy = ((h / 2 - tcam.y * tcam.z) % gs + gs) % gs;
   for (let x = ox; x < w; x += gs) for (let y = oy; y < h; y += gs) c.fillRect(x, y, 1.2, 1.2);
   c.save(); c.translate(w / 2, h / 2); c.scale(tcam.z, tcam.z); c.translate(-tcam.x, -tcam.y);
-  const P0 = { x: 0, y: 0 };
-  if (TL.hub) { c.strokeStyle = I; c.lineWidth = 2.4; c.beginPath(); c.moveTo(0, 0); c.lineTo(TL.hub.x, TL.hub.y); c.stroke(); }
+  // the line: one thick inked stroke from the first tab to the last, with a pencil stub where the next tower will go
+  const cp = TL.cols.map(k => TL.colPos[k]), lx0 = cp[0].x - 60, lx1 = cp[cp.length - 1].x;
+  c.strokeStyle = I; c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(lx0, 0); c.lineTo(lx1, 0); c.stroke();
+  c.strokeStyle = '#9a8e7c'; c.lineWidth = 2; c.setLineDash([6, 7]); c.beginPath(); c.moveTo(lx1 + 40, 0); c.lineTo(lx1 + 150, 0); c.stroke(); c.setLineDash([]);
   for (const x of TN) {   // branches: inked once the node they lead to is reachable, pencil dashes before that
-    const ps = tnParents(x), to = TL.pos[x.key], st = tnState(x);
-    for (const from of (ps.length ? ps.map(k => TL.pos[k]) : [TL.parent[x.key] === 'hub_run' ? TL.hub : P0])) {
-      if (!from) continue;
+    const to = TL.pos[x.key]; if (!to) continue;
+    const st = tnState(x);
+    for (const from of TL.edges[x.key] || []) {
       c.strokeStyle = st === 'locked' ? '#9a8e7c' : I; c.lineWidth = st === 'locked' ? 1.4 : 2.4; c.setLineDash(st === 'locked' ? [5, 5] : []);
-      c.beginPath(); c.moveTo(from.x, from.y); c.lineTo(to.x, to.y); c.stroke();
+      c.beginPath(); c.moveTo(from.x, from.y);
+      if (from.y === 0) c.lineTo(to.x, from.y + Math.sign(to.y) * 30);   // leave the line straight, then turn toward the node
+      else c.lineTo(from.x, (from.y + to.y) / 2), c.lineTo(to.x, (from.y + to.y) / 2);
+      c.lineTo(to.x, to.y); c.stroke();
     }
     const pk = tnPartner(x);
-    if (pk && TL.pos[pk]) {   // cross-link to the partner stat
+    if (pk && TL.pos[pk] && TL.pos[x.key] && colOf(IDX[pk.split('#')[0]]) === colOf(x.n)) {   // cross-link to the partner stat (only inside one tower's branch)
       const from = TL.pos[pk], ok = lvlOf(IDX[pk.split('#')[0]].id) >= Math.min(IDX[pk.split('#')[0]].max, (x.t - 1) * TIER);
-      c.strokeStyle = ok ? I : '#9a8e7c'; c.globalAlpha = .55; c.lineWidth = 1.2; c.setLineDash([2, 4]);
-      c.beginPath(); c.moveTo(from.x, from.y); c.quadraticCurveTo((from.x + to.x) / 2 * .8, (from.y + to.y) / 2 * .8, to.x, to.y); c.stroke(); c.globalAlpha = 1;
+      c.strokeStyle = ok ? I : '#9a8e7c'; c.globalAlpha = .35; c.lineWidth = 1.2; c.setLineDash([2, 4]);
+      c.beginPath(); c.moveTo(from.x, from.y); c.lineTo(to.x, to.y); c.stroke(); c.globalAlpha = 1;
     }
   }
   c.setLineDash([]);
-  c.fillStyle = I; c.beginPath(); c.arc(0, 0, 30, 0, 7); c.fill();   // the Spine
-  c.strokeStyle = I; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, 36, 0, 7); c.stroke();
-  c.strokeStyle = P; c.lineWidth = 2; for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(-8, i * 6); c.lineTo(8, i * 6); c.stroke(); }
-  c.fillStyle = I; c.font = 'italic 14px Georgia'; c.textAlign = 'center'; c.fillText('The Spine', 0, 54);
-  if (TL.hub) {
-    c.fillStyle = I; c.beginPath(); c.arc(TL.hub.x, TL.hub.y, 9, 0, 7); c.fill();
-    c.font = 'italic 16px Georgia'; c.fillStyle = '#4a423a'; c.textAlign = 'left'; c.fillText('Run perks', TL.hub.x + 16, TL.hub.y + 5); c.textAlign = 'center';
+  for (const k of TL.cols) {   // the tower tabs on the line: a dark card with the tower's picture and name
+    const { x: px } = TL.colPos[k], up = TL.side[k] < 0;
+    c.fillStyle = I; rrect(c, px - 30, -30, 60, 60, 10); c.fill();
+    c.fillStyle = P; rrect(c, px - 25, -25, 50, 50, 7); c.fill();
+    const ic = colIcon(k); if (ic) c.drawImage(ic, px - 22, -22, 44, 44);
+    else { c.fillStyle = I; c.font = '22px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('✦', px, 1); c.textBaseline = 'alphabetic'; }
+    c.font = 'italic 15px Georgia'; c.fillStyle = I; c.textAlign = 'center';
+    c.fillText(COL_NAME[k] || TREE[k].name, px, up ? 48 : -40);
   }
   for (const x of TN) {
+    if (!TL.pos[x.key]) continue;
     const { x: px, y: py } = TL.pos[x.key], st = tnState(x), L = lvlOf(x.n.id), r = x.n.feat ? NODE_R + 3 : NODE_R - 1 + Math.min(x.t, 5);   // deeper tiers draw a little bigger
     const afford = st === 'open' || st === 'own' ? S.ink >= nodeCost(x.n) && !inRun() : false;
     if (afford) { c.strokeStyle = I; c.globalAlpha = .2 + .2 * Math.sin(performance.now() / 300); c.lineWidth = 3; c.beginPath(); c.arc(px, py, r + 6, 0, 7); c.stroke(); c.globalAlpha = 1; }
@@ -2688,7 +2726,6 @@ function drawTree() {
     const span = x.hi - x.lo, inT = Math.max(0, Math.min(span, L - x.lo));
     c.fillText(span > 1 ? `${inT}/${span}` : st === 'max' ? '✓' : '', px, py + 1);
     c.textBaseline = 'alphabetic'; c.font = '11px system-ui'; c.fillStyle = st === 'locked' ? '#9a8e7c' : I;
-    if (st === 'locked' && tcam.z < .75 && tsel !== x.key) continue;   // zoomed out: only name what you can buy or own, so the tree stays readable
     const words = tnName(x).split(' '), lines = [''];
     for (const wd of words) { if ((lines[lines.length - 1] + ' ' + wd).trim().length > 15) lines.push(wd); else lines[lines.length - 1] = (lines[lines.length - 1] + ' ' + wd).trim(); }
     lines.slice(0, 2).forEach((ln, i) => c.fillText(ln, px, py + r + 14 + i * 12));
@@ -2699,7 +2736,7 @@ function drawTree() {
 function treeAt(px, py) {
   const cv = $('ixTree'), x = (px - cv.clientWidth / 2) / tcam.z + tcam.x, y = (py - cv.clientHeight / 2) / tcam.z + tcam.y;
   let best = null, bd = 1e9;
-  for (const t of TN) { const p = TL.pos[t.key], d = Math.hypot(p.x - x, p.y - y); if (d < NODE_R + 10 && d < bd) { bd = d; best = t.key; } }
+  for (const t of TN) { const p = TL.pos[t.key]; if (!p) continue; const d = Math.hypot(p.x - x, p.y - y); if (d < NODE_R + 10 && d < bd) { bd = d; best = t.key; } }
   return best;
 }
 function treeCard() {
@@ -2721,7 +2758,7 @@ function treeCard() {
   else if (inTier) {
     const b = document.createElement('button'); b.className = 'ixbuy'; b.innerHTML = `<b class="drop"></b>${cost}`;
     b.disabled = st === 'locked' || S.ink < cost || inRun();
-    b.onclick = () => { if (inRun() || tnState(x) === 'locked' || S.ink < cost || lvlOf(n.id) >= x.hi) return; S.ink -= cost; S.index[n.id] = lvlOf(n.id) + 1; save(); $('ixInk').textContent = Math.floor(S.ink); $('ixTreeInk').textContent = Math.floor(S.ink); treeCard(); };
+    b.onclick = () => { if (inRun() || tnState(x) === 'locked' || S.ink < cost || lvlOf(n.id) >= x.hi) return; S.ink -= cost; S.index[n.id] = lvlOf(n.id) + 1; save(); const nc = TL.cols.length; treeLayout(); if (TL.cols.length > nc) { const k = TL.cols[TL.cols.length - 1]; tcam.x = TL.colPos[k].x; tcam.y = 0; hint(`${TREE[k] ? TREE[k].name : k} joins the line`, 2200); } $('ixInk').textContent = Math.floor(S.ink); $('ixTreeInk').textContent = Math.floor(S.ink); treeCard(); };
     box.appendChild(b);
   }
   box.style.display = 'block';
@@ -2754,7 +2791,7 @@ function showTree(on) {
   if (!on) return;
   $('ixTreeInk').textContent = Math.floor(S.ink);
   $('ixTreeNote').style.display = inRun() ? 'block' : 'none';
-  if (!TL) { treeLayout(); treeFit(); }
+  if (!TL) { treeLayout(); treeHome(); }
   treeCard(); requestAnimationFrame(drawTree);
 }
 function renderIndex() {
@@ -2921,7 +2958,11 @@ function bind() {
       const want = !menu && side >= 90 ? 'play' : 'fit';
       if (want === 'play') {
         html.style.setProperty('--sp', sp); html.style.setProperty('--side', side + 'px');
-      } else html.style.setProperty('--fit', Math.min(innerWidth / 800, innerHeight / 600));
+      } else {
+        // menus on a wide screen: scale to the full height and widen the book to use the whole width (up to 1200)
+        const k = Math.min(innerWidth / 800, innerHeight / 600), fw = Math.round(Math.max(800, Math.min(1400, innerWidth / k - 8)));
+        html.style.setProperty('--fit', k); html.style.setProperty('--fw', fw + 'px'); html.dataset.wide = fw > 820 ? '1' : '';
+      }
       if (want === mode) return;
       mode = want; html.dataset.mode = mode;
       if (mode === 'play') { $('sideR').appendChild($('bar')); ['dh', 'redrawBtn', 'cards'].forEach(id => $('sideL').appendChild(id === 'dh' ? document.querySelector('.dh') : $(id))); toggleDrawer(false); if (R) renderCards(); }
@@ -2958,6 +2999,6 @@ async function boot() {
   } else { R = null; openCover(); }
   requestAnimationFrame(frame);
 }
-window.__td = { drawSplat, drawSmear, drawTwin, drawBurrower, drawBleed, get BLEEDS() { return BLEEDS; }, SPECIALS, upgrades, openShop, get T() { return T; }, tick: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) { T += dt; update(dt); } }, get PATCHES() { return PATCHES; }, get STITCHES() { return STITCHES; }, stitchPulse, reqMet, get TL() { return TL; }, get TN() { return TN; }, tierValue, nodeCost, migrateIndex, tcam, treeFit, placeCheck, modsAt, setEyes: v => { smearEyeStyle = v; }, SMEAR_LOOKS, damage, mk: makeEnemy, get TRAIL() { return TRAIL; }, isBossWave, startWave, get S() { return S; }, openHub, openCover, playChapter, shutChapter, openBook, afterResult, leaveRun, inRun, showResult, chapterDone, maxChapter, winChapter, baseHp, depth, get FX() { return FX; }, stats, fire, unlocked, STAGE_UNLOCK, INDEX, valueAt, openIndex, genMap, get R() { return R; }, lose, get E() { return E; }, get PROJ() { return PROJ; }, pickTarget, towerStats, makeEnemy, drawTowerKey, MOD_ICON, drawSeep, drawLeech, drawMass, drawKnight, drawScrawl, drawOoze, drawCannon, drawTurret, ET, inkWells, startWave, turnPage, newRun, endWave, get map() { return map; } };
+window.__td = { treeLayout, get tcam() { return tcam; }, drawSplat, drawSmear, drawTwin, drawBurrower, drawBleed, get BLEEDS() { return BLEEDS; }, SPECIALS, upgrades, openShop, get T() { return T; }, tick: (n, dt = 1 / 30) => { for (let i = 0; i < n; i++) { T += dt; update(dt); } }, get PATCHES() { return PATCHES; }, get STITCHES() { return STITCHES; }, stitchPulse, reqMet, get TL() { return TL; }, get TN() { return TN; }, tierValue, nodeCost, migrateIndex, tcam, treeFit, placeCheck, modsAt, setEyes: v => { smearEyeStyle = v; }, SMEAR_LOOKS, damage, mk: makeEnemy, get TRAIL() { return TRAIL; }, isBossWave, startWave, get S() { return S; }, openHub, openCover, playChapter, shutChapter, openBook, afterResult, leaveRun, inRun, showResult, chapterDone, maxChapter, winChapter, baseHp, depth, get FX() { return FX; }, stats, fire, unlocked, STAGE_UNLOCK, INDEX, valueAt, openIndex, genMap, get R() { return R; }, lose, get E() { return E; }, get PROJ() { return PROJ; }, pickTarget, towerStats, makeEnemy, drawTowerKey, MOD_ICON, drawSeep, drawLeech, drawMass, drawKnight, drawScrawl, drawOoze, drawCannon, drawTurret, ET, inkWells, startWave, turnPage, newRun, endWave, get map() { return map; } };
 boot();
 })();
