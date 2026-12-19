@@ -65,7 +65,7 @@ const hasChrome = typeof chrome !== 'undefined' && chrome.storage && chrome.stor
 // The web version (index.html sets data-web) also keeps the save with the player's Claude account, so it survives
 // Safari clearing site data and follows them between devices. localStorage stays as the quick, offline copy.
 const WEB = document.documentElement.dataset.web === '1';
-const BUILD = '2026.12.18-6';   // shown on the cover, so you can tell which version a phone is running
+const BUILD = '2026.12.19-1';   // shown on the cover, so you can tell which version a phone is running
 let cloud = null, cloudTimer = 0, cloudBusy = false, cloudPending = null;
 const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
 async function cloudInit() {
@@ -2224,41 +2224,50 @@ function boardTouch() {
   $('pendNo').onclick = ev => { ev.stopPropagation(); cancelPend(); };
 }
 // dragging a card out of the hand: a sideways pull starts the drag (an up/down swipe still scrolls the hand)
+// The drag is followed on the whole window, not the card: the hand can be redrawn mid-drag (a wave ends and cards are
+// drawn), which replaces the card element, and a drag tied to the old element would never hear the finger lift,
+// leaving its picture frozen on screen.
 function cardPointer(d, i) {
   d.addEventListener('pointerdown', ev => {
-    if (!canPlay() || ev.button > 0) return;
-    cardDrag = { i, d, x: ev.clientX, y: ev.clientY, on: false, id: ev.pointerId, ghost: null };
+    if (!canPlay() || ev.button > 0 || cardDrag) return;
+    const g = cardDrag = { i, uid: R.hand[i], d, x: ev.clientX, y: ev.clientY, on: false, id: ev.pointerId, ghost: null };
+    const move = e => { if (e.pointerId === g.id) dragMove(g, e); };
+    const end = e => { if (e.pointerId !== g.id) return; window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', end, true); window.removeEventListener('pointercancel', end, true); dragEnd(g, e); };
+    window.addEventListener('pointermove', move, { capture: true, passive: false });
+    window.addEventListener('pointerup', end, true); window.addEventListener('pointercancel', end, true);
   });
-  d.addEventListener('pointermove', ev => {
-    const g = cardDrag; if (!g || g.d !== d) return;
-    const dx = ev.clientX - g.x, dy = ev.clientY - g.y;
-    if (!g.on) {
-      if (Math.hypot(dx, dy) < 10) return;
-      if (ev.pointerType === 'touch' && Math.abs(dy) > Math.abs(dx) * 1.2 && !d.closest('#drawer')) { cardDrag = null; return; }   // a scroll, not a drag
-      g.on = true; sel = g.i; clearPend(); toggleDrawer(false); closeTowerMenu();
-      try { d.setPointerCapture(g.id); } catch (e) {}
-      const gh = g.ghost = document.createElement('canvas'); gh.id = 'dragGhost'; gh.width = gh.height = 96;
-      const src = d.querySelector('canvas'); if (src) gh.getContext('2d').drawImage(src, 0, 0, 96, 96);
-      document.body.appendChild(gh); d.classList.add('lift');
-    }
-    ev.preventDefault();
-    g.ghost.style.left = ev.clientX + 'px'; g.ghost.style.top = (ev.clientY - LIFT) + 'px';
-    const t = tileFromPoint(ev.clientX, ev.clientY - LIFT);
-    g.ghost.classList.toggle('over', !!t);
-    if (t) { pend = t; hint(placeCheck(cardOf(R.hand[sel]), t.x, t.y) || null); } else { pend = null; hint(selHint()); }
-  }, { passive: false });
-  const end = ev => {
-    const g = cardDrag; if (!g || g.d !== d) return;
-    cardDrag = null;
-    if (!g.on) return;   // a plain tap: the click handler selects the card
-    g.ghost.remove(); d.classList.remove('lift'); g.dragged = true; d._dragged = true;
-    const t = ev.type === 'pointerup' ? tileFromPoint(ev.clientX, ev.clientY - LIFT) : null;
-    if (!t) { pend = null; sel = null; hint(null); renderCards(); return; }   // dropped off the page: cancelled
-    if (COARSE) setPend(t);
-    else { pend = null; mapAct(t.x, t.y); }
-  };
-  d.addEventListener('pointerup', end); d.addEventListener('pointercancel', end);
 }
+function dragMove(g, ev) {
+  if (cardDrag !== g) return;
+  const dx = ev.clientX - g.x, dy = ev.clientY - g.y;
+  if (!g.on) {
+    if (Math.hypot(dx, dy) < 10) return;
+    if (ev.pointerType === 'touch' && Math.abs(dy) > Math.abs(dx) * 1.2 && !g.d.closest('#drawer')) { cardDrag = null; return; }   // a scroll, not a drag
+    const at = R.hand.indexOf(g.uid); if (at < 0) { cardDrag = null; return; }
+    g.on = true; sel = at; clearPend(); toggleDrawer(false); closeTowerMenu();
+    const gh = g.ghost = document.createElement('canvas'); gh.id = 'dragGhost'; gh.width = gh.height = 96;
+    const src = g.d.querySelector('canvas'); if (src) gh.getContext('2d').drawImage(src, 0, 0, 96, 96);
+    document.body.appendChild(gh); g.d.classList.add('lift');
+  }
+  ev.preventDefault();
+  g.ghost.style.left = ev.clientX + 'px'; g.ghost.style.top = (ev.clientY - LIFT) + 'px';
+  const t = tileFromPoint(ev.clientX, ev.clientY - LIFT), card = cardOf(R.hand[sel]);
+  g.ghost.classList.toggle('over', !!t);
+  if (t && card) { pend = t; hint(placeCheck(card, t.x, t.y) || null); } else { pend = null; hint(card ? selHint() : null); }
+}
+function dragEnd(g, ev) {
+  if (cardDrag === g) cardDrag = null;
+  if (!g.on) return;   // a plain tap: the click handler selects the card
+  if (g.ghost) g.ghost.remove();
+  g.d.classList.remove('lift'); g.d._dragged = true;
+  sel = R.hand.indexOf(g.uid);   // the hand may have changed under the finger
+  const t = ev.type === 'pointerup' && sel >= 0 && canPlay() ? tileFromPoint(ev.clientX, ev.clientY - LIFT) : null;
+  if (!t) { pend = null; sel = null; hint(null); renderCards(); return; }   // dropped off the page, or the card is gone: cancelled
+  if (COARSE) setPend(t);
+  else { pend = null; mapAct(t.x, t.y); }
+}
+// last line of defence: a drag picture with no drag behind it is removed on the next frame
+function sweepGhosts() { if (!cardDrag || !cardDrag.on) document.querySelectorAll('#dragGhost').forEach(n => n.remove()); }
 
 function onMapClick(ev) {
   if (eatClick || pan) { eatClick = false; return; }
@@ -3053,6 +3062,7 @@ let last = 0;
 function frame(now) {
   const dt = last ? Math.min(.05, (now - last) / 1000) : 0; last = now; T += dt;
   if (R && map && !anim) { update(dt); autoStep(dt); }
+  sweepGhosts();
   if (R && map) render();
   requestAnimationFrame(frame);
 }

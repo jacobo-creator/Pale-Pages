@@ -265,3 +265,4 @@ html[data-mode=play] #bar #autoBtn{width:100%}
 #board{position:absolute;left:0;top:0;width:800px;height:600px;transform-origin:0 52px}
 #pendUi{transform-origin:0 0;transform:scale(calc(1 / var(--zs, 1))) translateX(-50%)}
 #zoomOut{position:absolute;right:12px;bottom:12px;z-index:25;display:none;min-width:48px;height:40px;border-radius:20px;border:2px solid #1f1b18;background:#f4ead4;color:#1f1b18;font:700 16px system-ui;box-shadow:0 2px 0 #1f1b18}
+html[data-mode=play][data-narrow="1"] #bar .gb{width:100%;font-size:13px}
