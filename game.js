@@ -65,7 +65,7 @@ const hasChrome = typeof chrome !== 'undefined' && chrome.storage && chrome.stor
 // The web version (index.html sets data-web) also keeps the save with the player's Claude account, so it survives
 // Safari clearing site data and follows them between devices. localStorage stays as the quick, offline copy.
 const WEB = document.documentElement.dataset.web === '1';
-const BUILD = '2026.12.18-5';   // shown on the cover, so you can tell which version a phone is running
+const BUILD = '2026.12.18-6';   // shown on the cover, so you can tell which version a phone is running
 let cloud = null, cloudTimer = 0, cloudBusy = false, cloudPending = null;
 const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
 async function cloudInit() {
@@ -1257,6 +1257,7 @@ function setMap() {
   if (!R.mapGen && R.mapPath) R.mapGen = { path: R.mapPath };   // saves from before twists
   const tw = twistOf(R.ch);
   map = R.mapGen && R.mapSeed === R.seed ? finishMap(R.seed, R.mapGen, tw, R.page) : genMap(R.seed, R.page, tw);
+  if ($('board')) setZoom(1, 0, 0);   // every new page starts unzoomed
   R.mapGen = map.gen; R.mapSeed = R.seed; delete R.mapPath; TRAIL = []; TRAIL_TILES = new Set(); drawMap($('map'), map, true); placeGate(); E = []; FX = []; PROJ = []; FLAKES = []; STAINS = []; NEWE = []; queue = []; }
 function startWave() {
   if (R.phase !== 'build' || anim) return;
@@ -2135,8 +2136,10 @@ function setPend(t) {
   const card = cardOf(R.hand[sel]), why = card ? placeCheck(card, t.x, t.y) : 'No card';
   const box = $('pendUi'), tw = 800 / TW, th = 548 / ROWS, lx = (TW - 1 - t.x + .5) * tw, ty = 52 + t.y * th;
   box.style.display = 'flex';
-  box.style.left = Math.max(70, Math.min(730, lx)) + 'px';
-  box.style.top = (t.y < 3 ? ty + th + 8 : ty - 62) + 'px';
+  // keep the buttons on the visible part of the board, zoomed or not (the buttons keep their size as the board scales)
+  const Z = zoom.s, v0 = -zoom.x / Z, v1 = (800 - zoom.x) / Z, onScreenY = zoom.y + (ty - 52) * Z;
+  box.style.left = Math.max(v0 + 70 / Z, Math.min(v1 - 70 / Z, lx)) + 'px';
+  box.style.top = (onScreenY < 70 ? ty + th + 8 / Z : ty - 62 / Z) + 'px';
   $('pendOk').disabled = !!why;
   hint(why || null);
 }
@@ -2146,21 +2149,69 @@ function confirmPend() {
   const { x, y } = pend; clearPend(); mapAct(x, y);
 }
 function cancelPend() { clearPend(); sel = null; hint(null); renderCards(); }
+// ---------------------------------------------------------- pinch to zoom the board (touch screens)
+// Two fingers zoom (1x to 3x) and pan; with the board zoomed in, one finger drags it around when no card is being
+// placed. Everything on the board (map, enemies, ink hole, the placement buttons) sits in #board, which is scaled.
+const ZOOM_MAX = 3;
+const zoom = { s: 1, x: 0, y: 0 };
+let touches = new Map(), pinch = null, pan = null;
+function setZoom(s, x, y) {
+  s = Math.max(1, Math.min(ZOOM_MAX, s));
+  zoom.s = s; zoom.x = Math.min(0, Math.max(800 * (1 - s), x)); zoom.y = Math.min(0, Math.max(548 * (1 - s), y));
+  const b = $('board'); b.style.setProperty('--zs', s); b.style.transform = s > 1 ? `translate(${zoom.x}px, ${zoom.y}px) scale(${s})` : '';
+  $('zoomOut').style.display = s > 1.02 ? 'block' : 'none';
+}
+// a point on screen in board units (frame pixels, 0,0 at the board's top-left corner)
+function boardPt(cx, cy) { const r = $('frame').getBoundingClientRect(), k = r.width / $('frame').offsetWidth; return { x: (cx - r.left) / k, y: (cy - r.top) / k - 52 }; }
+function zoomTouch() {
+  const b = $('board');
+  b.addEventListener('pointerdown', ev => {
+    if (ev.pointerType !== 'touch') return;
+    touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (touches.size === 2) {   // second finger: the gesture becomes a pinch; whatever the first finger started is dropped
+      boardDrag = null; pan = null; eatClick = true;
+      const [a, c] = [...touches.values()], m = boardPt((a.x + c.x) / 2, (a.y + c.y) / 2);
+      pinch = { d: Math.hypot(a.x - c.x, a.y - c.y) || 1, s: zoom.s, cx: (m.x - zoom.x) / zoom.s, cy: (m.y - zoom.y) / zoom.s };
+    } else if (touches.size === 1 && zoom.s > 1 && sel === null) pan = { x: ev.clientX, y: ev.clientY, zx: zoom.x, zy: zoom.y, moved: false };
+  }, true);
+  b.addEventListener('pointermove', ev => {
+    if (!touches.has(ev.pointerId)) return;
+    touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pinch && touches.size >= 2) {
+      const [a, c] = [...touches.values()], m = boardPt((a.x + c.x) / 2, (a.y + c.y) / 2), s2 = Math.max(1, Math.min(ZOOM_MAX, pinch.s * Math.hypot(a.x - c.x, a.y - c.y) / pinch.d));
+      setZoom(s2, m.x - pinch.cx * s2, m.y - pinch.cy * s2);   // keep the spot between the fingers under the fingers
+    } else if (pan) {
+      const k = $('frame').getBoundingClientRect().width / $('frame').offsetWidth, dx = (ev.clientX - pan.x) / k, dy = (ev.clientY - pan.y) / k;
+      if (!pan.moved && Math.hypot(dx, dy) * k > 8) pan.moved = true;
+      if (pan.moved) setZoom(zoom.s, pan.zx + dx, pan.zy + dy);
+    }
+  }, true);
+  const end = ev => {
+    if (!touches.delete(ev.pointerId)) return;
+    if (pan && pan.moved) eatClick = true;   // a drag of the map is not a tap on a tower
+    if (touches.size < 2) pinch = null;
+    if (!touches.size) pan = null;
+  };
+  b.addEventListener('pointerup', end, true); b.addEventListener('pointercancel', end, true);
+  $('zoomOut').onclick = ev => { ev.stopPropagation(); setZoom(1, 0, 0); };
+}
 function boardTouch() {
   const ent = $('ent');
+  zoomTouch();
   ent.addEventListener('pointerdown', ev => {
     eatClick = false;
+    if (touches.size > 1) return;
     if (!COARSE || sel === null || !canPlay()) return;
     boardDrag = { x: ev.clientX, y: ev.clientY, moved: false };
     try { ent.setPointerCapture(ev.pointerId); } catch (e) {}
   });
   ent.addEventListener('pointermove', ev => {
-    if (!boardDrag) return;
+    if (!boardDrag || pinch) return;
     if (!boardDrag.moved && Math.hypot(ev.clientX - boardDrag.x, ev.clientY - boardDrag.y) > 8) boardDrag.moved = true;
     if (boardDrag.moved) setPend(tileFromPoint(ev.clientX, ev.clientY - LIFT));
   });
   const up = ev => {
-    if (!boardDrag) return;
+    if (!boardDrag || pinch) return;
     const d = boardDrag; boardDrag = null; eatClick = true;
     if (d.moved) return;
     const t = tileFromPoint(ev.clientX, ev.clientY);
@@ -2210,7 +2261,7 @@ function cardPointer(d, i) {
 }
 
 function onMapClick(ev) {
-  if (eatClick) { eatClick = false; return; }
+  if (eatClick || pan) { eatClick = false; return; }
   const { x, y } = tileFromEvent(ev);
   if (COARSE && sel !== null && canPlay()) { setPend({ x, y }); return; }
   mapAct(x, y);
@@ -2265,7 +2316,7 @@ function openTowerMenu(tw) {
     btns.appendChild(b);
   });
   const pop = $('tpop'); pop.style.display = 'block';
-  const left = sx(tw.x + 1) * UNIT, px = left + UNIT + 8, py = 52 + tw.y * UNIT, pw = pop.offsetWidth, ph = pop.offsetHeight;
+  const Z = zoom.s, left = zoom.x + sx(tw.x + 1) * UNIT * Z, px = left + UNIT * Z + 8, py = 52 + zoom.y + tw.y * UNIT * Z, pw = pop.offsetWidth, ph = pop.offsetHeight;   // where the tower is on screen, zoom included
   pop.style.left = (px + pw > 760 ? left - pw - 8 : px) + 'px';
   pop.style.top = Math.max(58, Math.min(600 - ph - 6, py - 20)) + 'px';
 }
